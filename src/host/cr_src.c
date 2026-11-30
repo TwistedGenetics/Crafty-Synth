@@ -30,12 +30,16 @@ static double sin_(double x)
 
 static double sqrt_(double x)
 {
-    double r = x > 1.0 ? x : 1.0;
+    double r = x > 1.0 ? x : 1.0, n;
     int k;
     if (x <= 0.0)
         return 0.0;
-    for (k = 0; k < 60; k++)
-        r = 0.5 * (r + x / r);
+    for (k = 0; k < 80; k++) {                  /* (Newton: from above, it falls to the root and stops) */
+        n = 0.5 * (r + x / r);
+        if (n >= r)
+            break;
+        r = n;
+    }
     return r;
 }
 
@@ -53,14 +57,14 @@ static double bessel_i0(double x)
 }
 
 /* the kernel at d engine frames from the centre: a sinc at the cutoff (fc: cycles a frame), Kaiser windowed */
-static double kernel(double d, double fc)
+static double kernel(double d, double fc, double i0beta)
 {
     const double pi = 3.14159265358979323846;
     double r = d / HALF, x = 2.0 * pi * fc * d, sinc;
     if (r <= -1.0 || r >= 1.0)
         return 0.0;
     sinc = (d > -1e-12 && d < 1e-12) ? 2.0 * fc : sin_(x) / (pi * d);
-    return sinc * bessel_i0(BETA * sqrt_(1.0 - r * r)) / bessel_i0(BETA);
+    return sinc * bessel_i0(BETA * sqrt_(1.0 - r * r)) / i0beta;
 }
 
 void cr_src_clear(cr_src_t *s)
@@ -76,6 +80,7 @@ void cr_src_init(cr_src_t *s, double host_rate)
 {
     uint32_t p, j;
     double fc_hz;
+    const double i0beta = bessel_i0(BETA);
     if (host_rate <= 0.0)
         host_rate = CR_ENGINE_RATE;
     s->step = CR_ENGINE_RATE / host_rate;
@@ -90,7 +95,7 @@ void cr_src_init(cr_src_t *s, double host_rate)
         double sum = 0.0, g[CR_SRC_TAPS];
         const double frac = (double)p / (double)CR_SRC_PHASES;
         for (j = 0; j < CR_SRC_TAPS; j++) {
-            g[j] = kernel((HALF - 1.0) - (double)j + frac, fc_hz / CR_ENGINE_RATE);
+            g[j] = kernel((HALF - 1.0) - (double)j + frac, fc_hz / CR_ENGINE_RATE, i0beta);
             sum += g[j];
         }
         for (j = 0; j < CR_SRC_TAPS; j++)       /* each phase exactly unity at DC: no ripple from phase to phase */
