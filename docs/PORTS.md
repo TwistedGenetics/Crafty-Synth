@@ -136,3 +136,10 @@ rounded down to a step (`CraftyProcessor::renderEngineBlock`); the MPC, given an
 (`SAMPLE_ACCURATE`), renders whole steps and keeps up to 3 frames for the next call (`render` in `cr_mpc.c`). Either
 way a note lands within 4 frames of its place and the sound doesn't depend on how the blocks fall
 (`tests/host/mpc_test.c`, `ports/plugin/tests/plugin_test.cpp`).
+
+The host's rate (0.24): `src/host/cr_src.c` converts the engine's 44.1 kHz to any other rate - a 64-tap Kaiser-windowed
+sinc, 256 phases interpolated, its table built in `cr_src_init` (no allocation, no libc), each phase unity at DC.
+`tests/host/src_test.c` measures it against the old Hermite (sines at 48, 96 and 32 kHz: the worst other component
+more than 90 dB down where the Hermite left -14 dBc). It delays `cr_src_latency()` host samples (31.5 engine frames,
+34 at 48 kHz), reported to the host; at 44.1 kHz it is that delay and nothing else.
+

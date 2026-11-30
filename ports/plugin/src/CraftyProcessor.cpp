@@ -224,10 +224,9 @@ void CraftyProcessor::prepareToPlay(double sampleRate, int)
 {
     const juce::ScopedLock sl(lock);
     hostRate = sampleRate > 0 ? sampleRate : 44100.0;
-    step = (double)CR_INST_RATE / hostRate;
-    phase = 0.0;
+    cr_src_init(src.get(), hostRate);              // (0.24) its table for this rate; silence in its history
+    setLatencySamples((int)std::lround(cr_src_latency(hostRate)));
     engPos = engLen = CR_INST_FRAMES;
-    std::memset(hist, 0, sizeof hist);
 }
 
 // --------------------------------------------------------------------------------------------- the audio ---
@@ -290,33 +289,21 @@ void CraftyProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiB
         hostSampleInBlock = s;
         {   // (0.23) the frames this sample and the ones up to the next event (or the block's end) will pull
             const int target = it != midi.cend() ? std::min(n, (*it).samplePosition) : n;
-            untilEvent = (int)(phase + step * (double)(target - s - 1));
+            untilEvent = (int)(src->pos + src->step * (double)(target - s));
         }
-        while (phase >= 1.0) {                      // the next engine frame into the history
-            phase -= 1.0;
+        // (0.24) the engine's frames into the band-limited converter (cr_src.c: it was a 4-point Hermite)
+        for (uint32_t k = cr_src_begin(src.get()); k > 0; k--) {
             if (engPos >= engLen)
                 renderEngineBlock();
-            for (int k = 0; k < 3; k++) {
-                hist[k][0] = hist[k + 1][0];
-                hist[k][1] = hist[k + 1][1];
-            }
-            hist[3][0] = eng[engPos * 2];
-            hist[3][1] = eng[engPos * 2 + 1];
+            cr_src_push(src.get(), eng[engPos * 2], eng[engPos * 2 + 1]);
             engPos++;
             untilEvent--;
         }
-        const float t = (float)phase;
-        for (int c = 0; c < 2; c++) {               // cubic Hermite between hist[1] and hist[2]
-            const float y0 = hist[0][c], y1 = hist[1][c], y2 = hist[2][c], y3 = hist[3][c];
-            const float c1 = 0.5f * (y2 - y0), c2 = y0 - 2.5f * y1 + 2.f * y2 - 0.5f * y3;
-            const float c3 = 0.5f * (y3 - y0) + 1.5f * (y1 - y2);
-            const float y = ((c3 * t + c2) * t + c1) * t + y1;
-            if (c == 0)
-                outL[s] = y;
-            else if (outR)
-                outR[s] = y;
-        }
-        phase += step;
+        float yl, yr;
+        cr_src_out(src.get(), &yl, &yr);
+        outL[s] = yl;
+        if (outR)
+            outR[s] = yr;
     }
     for (; it != midi.cend(); ++it) {
         const auto m = (*it).getMessage();

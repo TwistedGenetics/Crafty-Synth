@@ -187,32 +187,44 @@ int main()
             CHECK(q.tableFile(0) == "Basses/Square.wav" && q.tableFile(1).isEmpty(), "state didn't restore the wavetable file");
         }
     }
-    {   // 0.23: a note lands where the host put it, wherever it falls in a block (the engine renders only up to it)
-        int lo = 1 << 30, hi = -1;
-        std::string row;
-        for (int o = 0; o < 512; o += 23) {
+    {   // 0.23: a note lands where the host put it, wherever it falls in a block (the engine renders only up to it).
+        // 0.24: at 44.1 kHz the converter is a plain delay, so the first sound shows where the note landed (within the
+        // engine's 4-frame step). At 48 kHz its filter rings a little before an onset, by an amount that depends on the
+        // waveform's first step, so the first sound is only good to about 10 samples there (the placement is the same code)
+        auto played = [](double rate, int o) {
             CraftyProcessor p;
-            p.prepareToPlay(48000.0, 512);
+            p.prepareToPlay(rate, 512);
             juce::AudioBuffer<float> buf(2, 512);
             juce::MidiBuffer midi;
-            int on = -1;
-            for (int b = 0; b < 4 && on < 0; b++) {
+            std::vector<float> out;
+            for (int b = 0; b < 4; b++) {
                 buf.clear();
                 midi.clear();
                 if (b == 1)
                     midi.addEvent(juce::MidiMessage::noteOn(1, 60, (juce::uint8)127), o);
                 p.processBlock(buf, midi);
-                for (int s = 0; s < 512 && on < 0; s++)
-                    if (std::abs(buf.getSample(0, s)) > 1.0e-4f)
-                        on = b * 512 + s;
+                out.insert(out.end(), buf.getReadPointer(0), buf.getReadPointer(0) + 512);
             }
-            const int late = on - (512 + o);
-            lo = std::min(lo, late);
-            hi = std::max(hi, late);
-            row += " " + std::to_string(late);
+            return out;
+        };
+        for (double rate : {44100.0, 48000.0}) {
+            int lo = 1 << 30, hi = -1;
+            std::string row;
+            for (int o = 0; o < 512; o += 23) {
+                const auto x = played(rate, o);
+                int on = -1;
+                for (int k = 0; k < (int)x.size() && on < 0; k++)
+                    if (std::abs(x[(size_t)k]) > 1.0e-4f)
+                        on = k;
+                const int late = on - (512 + o);
+                lo = std::min(lo, late);
+                hi = std::max(hi, late);
+                row += " " + std::to_string(late);
+            }
+            std::printf("plugin: %.1f kHz, a note's %s, offsets 0..511 step 23:%s\nplugin: spread %d samples\n", rate / 1000,
+                        "onset after its place", row.c_str(), hi - lo);
+            CHECK(lo >= 0 && hi - lo <= (rate == 44100.0 ? 4 : 12), "notes wander by %d samples at %.0f", hi - lo, rate);
         }
-        std::printf("plugin: a note's onset after its place (48 kHz, offsets 0..511 step 23):%s\nplugin: spread %d samples\n", row.c_str(), hi - lo);
-        CHECK(lo >= 0 && hi - lo <= 5, "notes wander by %d samples", hi - lo);
         // the sound is the same however the host's blocks fall: a held chord in blocks of 512 and of 37
         auto take = [](int block) {
             CraftyProcessor p;

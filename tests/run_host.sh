@@ -26,6 +26,10 @@ echo 'int main(void){return 0;}' > build/host/san.c
 $CC $SAN build/host/san.c -o build/host/san 2>/dev/null || SAN=""
 # shellcheck disable=SC2086
 $CC $W $SAN -Isrc/host tests/host/inst_test.c src/host/cr_inst.c src/host/cr_proto.c $CORE -lm -o build/host/inst_test
+# the host-rate converter (0.24): band-limited 44.1 kHz to the host's rate, measured against the old Hermite
+# shellcheck disable=SC2086
+$CC $W $SAN -Isrc/host tests/host/src_test.c src/host/cr_src.c -lm -o build/host/src_test
+build/host/src_test
 # the shared WAV importer (against the editor's algorithm in numpy) and Random Patch
 # shellcheck disable=SC2086
 $CC $W $SAN -Isrc/host tests/host/wav_test.c src/host/cr_wav.c src/host/cr_tables.c $CORE -lm -o build/host/wav_test

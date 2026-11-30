@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.24 beta (2026-11-30)
+
+The AU / VST3 / standalone at any rate but 44.1 kHz (the FM-1, the MPC and the engine are unchanged):
+- **Fix: false tones folded back into the sound.** The engine runs at the FM-1's 44.1 kHz; the plugin brought it to
+  the host's rate with a 4-point interpolation that let the images of everything bright through. At 48 kHz a 10 kHz
+  partial brought an inharmonic one at 13.9 kHz only 27 dB down, a 15 kHz partial one at 18.9 kHz 14 dB down. It's
+  now a proper band-limited converter (`src/host/cr_src.c`: 64-tap windowed sinc): everything else is more than 90 dB
+  down, and the top octave is flat to 18 kHz (it used to fall 3 dB by 18 kHz) - as the FM-1 itself sounds.
+- The converter delays the sound 34 samples at 48 kHz (0.7 ms); the plugin tells the host, which lines it up.
+  At 44.1 kHz nothing is filtered (the same delay, so it doesn't jump when the rate changes).
+
 ## 0.23 beta (2026-11-30)
 
 The AU / VST3 / standalone and the MPC (the FM-1 and the engine are unchanged; Paula's Revenge has had it since its own
