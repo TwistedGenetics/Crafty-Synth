@@ -87,6 +87,31 @@ int main(int argc, char **argv)
             CHECK(memcmp(&own, &T[b], sizeof own) == 0, "bank %u: cr_wt_build_s differs from cr_wt_build", (unsigned)b);
         }
     }
+    {   /* 0.25: an imported square overshoots when band-limited: the bank comes out a little quieter, never clipped
+         * flat (it used to: 240 samples at the limit); the factory banks fit and are built exactly as before */
+        static cr_wtbank_t sq;
+        static int16_t base[5][CR_WT_N];
+        uint32_t w, lv, top = 0, flat = 0, fac = 0;
+        for (w = 0; w < 5u; w++)
+            for (i = 0; i < CR_WT_N; i++)
+                base[w][i] = (int16_t)(i < CR_WT_N / 2u ? 20000 : -20000);
+        cr_wt_build(&sq, (const int16_t(*)[CR_WT_N])base);
+        for (w = 0; w < 5u; w++)
+            for (lv = 0; lv < CR_WT_LV; lv++)
+                for (i = 0; i < CR_WT_N; i++) {
+                    uint32_t v = (uint32_t)(sq.w[w][lv][i] < 0 ? -sq.w[w][lv][i] : sq.w[w][lv][i]);
+                    top = v > top ? v : top;
+                    flat += v >= 32767u;
+                }
+        for (b = 0; b < CR_NBANK; b++)
+            for (w = 0; w < 5u; w++)
+                for (lv = 0; lv < CR_WT_LV; lv++)
+                    for (i = 0; i < CR_WT_N; i++)
+                        fac += T[b].w[w][lv][i] >= 32767 || T[b].w[w][lv][i] <= -32767;
+        printf("     wavetables: an imported square's levels peak at %u, %u at the limit; factory samples at it: %u\n",
+               (unsigned)top, (unsigned)flat, (unsigned)fac);
+        CHECK(flat == 0 && top > 30000u && fac == 0, "a square clips when band-limited (%u at the limit, peak %u)", (unsigned)flat, (unsigned)top);
+    }
     T[9] = T[0];
     T[10] = T[1];
     cr_synth_init(&S, DLY);

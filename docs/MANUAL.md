@@ -155,7 +155,9 @@ Banks 10 to 41 (USER 1 … USER 32) are yours. In the editor, open a WAV in **Us
 or any single cycle) and choose which five of its frames become the five waves. You hear the result straight away;
 **Send to FM-1** stores it. Each user bank is shared by every patch that uses it. Until you fill one, it plays bank 1. 0.1–0.3's two user banks become USER 1 and USER 2.
 The importer is the engine's own C (0.13), the same one the plugin, the MPC and the Twisted Tracker's CRAFTY use, so a
-WAV makes the same waves on all of them. Frames longer than 4096 samples aren't read.
+WAV makes the same waves on all of them. Frames longer than 4096 samples aren't read. A wave with hard edges (a
+square, say) overshoots a little when it is band-limited for the high notes; since 0.25 such a bank is made a touch
+quieter as a whole instead of having its edges clipped flat (the factory banks fit as they are).
 
 ## MIDI
 

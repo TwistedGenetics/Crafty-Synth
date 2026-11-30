@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.25 beta (2026-11-30)
+
+Every version (the FM-1 first):
+- **Fix: user wavetables with hard edges were clipped.** Band-limiting a wave for the higher notes makes its edges
+  ring past its peak (a square by about a quarter); the factory banks leave room for that, but an imported square
+  went past the 16-bit limit and was flattened there - 240 samples of a square bank stuck at the limit, the edges
+  band-limiting is meant to keep clean. Such a bank is now built again a little quieter as a whole (one gain for
+  every wave and level, so morphing doesn't jump). The factory banks, and any bank that fits, are built exactly as
+  before (checked bit for bit). Only overshooting banks take the second pass.
+
 ## 0.24 beta (2026-11-30)
 
 The AU / VST3 / standalone at any rate but 44.1 kHz (the FM-1, the MPC and the engine are unchanged):
