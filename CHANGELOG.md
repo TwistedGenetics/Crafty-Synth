@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.22 beta (2026-11-30)
+
+The plugins, the MPC and Paula's Revenge (the FM-1 is unchanged):
+- **Fix: two instances building wavetable banks at the same moment shared one working space.** Building a bank (a
+  few milliseconds of DFT) used a single static buffer; two instances on different threads - a host loading one
+  while another changes its bank - could mix their banks. Each instance now has its own (`cr_wt_build_s`); the FM-1,
+  with one thread, keeps the shared one. The banks built are bit-for-bit the same (checked for all nine factory banks).
+
 ## 0.21 beta (2026-11-26)
 
 MPC only:

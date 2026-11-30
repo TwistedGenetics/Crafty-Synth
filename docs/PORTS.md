@@ -127,4 +127,5 @@ builds into the official package. CI builds the FM-1 first, then the plugins (CL
 user banks or wavetable files; the editor runs it through WebAssembly), `src/host/cr_tables.c` (the numbered
 wavetable files, `TableIndex.txt`) and `cr_patch_random()` in `src/core/cr_patch.c` (RANDOM). `cr_inst` can also
 defer bank builds out of the audio thread (`defer_tables`, `cr_inst_tables()`: the Tracker needs it) and play a
-host's wavetable file in place of a bank (`cr_inst_file_table()`).
+host's wavetable file in place of a bank (`cr_inst_file_table()`). Since 0.22 each `cr_inst` builds its banks in its own working space (`cr_wt_build_s`), so instances on different
+threads can build at the same time; `cr_wt_build` (one shared space) stays for the FM-1.

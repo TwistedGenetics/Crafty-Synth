@@ -79,6 +79,14 @@ int main(int argc, char **argv)
     char path[256];
     for (b = 0; b < CR_NBANK; b++)
         cr_wt_build(&T[b], cr_wt_factory(b));
+    {   /* a builder with its own working space (the hosts') builds exactly the same banks */
+        static cr_wtbank_t own;
+        static cr_wt_scratch_t sc;
+        for (b = 0; b < CR_NBANK; b++) {
+            cr_wt_build_s(&own, cr_wt_factory(b), &sc);
+            CHECK(memcmp(&own, &T[b], sizeof own) == 0, "bank %u: cr_wt_build_s differs from cr_wt_build", (unsigned)b);
+        }
+    }
     T[9] = T[0];
     T[10] = T[1];
     cr_synth_init(&S, DLY);
