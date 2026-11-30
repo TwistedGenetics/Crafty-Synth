@@ -226,16 +226,25 @@ void CraftyProcessor::prepareToPlay(double sampleRate, int)
     hostRate = sampleRate > 0 ? sampleRate : 44100.0;
     step = (double)CR_INST_RATE / hostRate;
     phase = 0.0;
-    engPos = CR_INST_FRAMES;
+    engPos = engLen = CR_INST_FRAMES;
     std::memset(hist, 0, sizeof hist);
 }
 
 // --------------------------------------------------------------------------------------------- the audio ---
+// 0.23: the engine used to render 128 frames ahead every time, so a note changed nothing until the next chunk: it
+// landed up to 128 frames (2.9 ms) late, a different amount each time. A chunk now stops at the next MIDI event (or
+// the block's end: the next block's MIDI isn't known yet), rounded down to the engine's control step (CR_CTRL, 4
+// frames: its envelopes and LFOs step a whole step per call, so a chunk is always whole steps and the sound is the
+// same) - a note lands within 4 frames (91 us) of its place
 void CraftyProcessor::renderEngineBlock()
 {
     double ppq = blockPpq >= 0.0 ? blockPpq + (double)hostSampleInBlock / hostRate * blockBpm / 60.0 : -1.0;
+    int len = (int)CR_INST_FRAMES;
+    if (untilEvent < len)
+        len = std::max((int)CR_CTRL, untilEvent / (int)CR_CTRL * (int)CR_CTRL);
     cr_inst_transport(inst.get(), ppq, (float)blockBpm, blockPlaying ? 1 : 0);
-    cr_inst_render(inst.get(), eng, CR_INST_FRAMES);
+    cr_inst_render(inst.get(), eng, (uint32_t)len);
+    engLen = len;
     engPos = 0;
 }
 
@@ -279,9 +288,13 @@ void CraftyProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiB
                 cr_inst_midi(inst.get(), m.getRawData(), (uint32_t)m.getRawDataSize());
         }
         hostSampleInBlock = s;
+        {   // (0.23) the frames this sample and the ones up to the next event (or the block's end) will pull
+            const int target = it != midi.cend() ? std::min(n, (*it).samplePosition) : n;
+            untilEvent = (int)(phase + step * (double)(target - s - 1));
+        }
         while (phase >= 1.0) {                      // the next engine frame into the history
             phase -= 1.0;
-            if (engPos >= (int)CR_INST_FRAMES)
+            if (engPos >= engLen)
                 renderEngineBlock();
             for (int k = 0; k < 3; k++) {
                 hist[k][0] = hist[k + 1][0];
@@ -290,6 +303,7 @@ void CraftyProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiB
             hist[3][0] = eng[engPos * 2];
             hist[3][1] = eng[engPos * 2 + 1];
             engPos++;
+            untilEvent--;
         }
         const float t = (float)phase;
         for (int c = 0; c < 2; c++) {               // cubic Hermite between hist[1] and hist[2]

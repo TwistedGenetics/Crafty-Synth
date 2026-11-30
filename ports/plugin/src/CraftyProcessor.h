@@ -121,7 +121,8 @@ private:
     // 44.1 kHz engine -> the host's rate (cubic Hermite); a ring of engine frames
     double hostRate = 44100.0, step = 1.0, phase = 0.0;
     float eng[2 * CR_INST_FRAMES]{};
-    int engPos = CR_INST_FRAMES;
+    int engPos = CR_INST_FRAMES, engLen = CR_INST_FRAMES;   // (0.23) the chunk rendered, and how far it's been read
+    int untilEvent = CR_INST_FRAMES;                         // (0.23) frames to pull before the next MIDI event
     float hist[4][2]{};                             // the last four engine frames (x[-1] .. x[2])
     double blockPpq = -1.0, blockBpm = 0.0;
     bool blockPlaying = false;

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.23 beta (2026-11-30)
+
+The AU / VST3 / standalone and the MPC (the FM-1 and the engine are unchanged; Paula's Revenge has had it since its own
+audit):
+- **Fix, AU / VST3 / standalone: notes landed up to 2.9 ms late, a different amount each time.** The engine was always
+  rendered 128 frames ahead, so a note waited for the next chunk. It now renders only up to the next MIDI event (or the
+  end of the host's block): across a block, a note's onset used to wander by 119 samples at 48 kHz, now by 5 (the
+  engine's own 4-frame step). The sound is bit-for-bit the same.
+- **Fix, MPC: the envelopes and LFOs ran a little fast around every MIDI event.** The MPC splits its blocks at each
+  event, and the engine stepped its modulation a whole step (4 frames) for every part of a step it was asked for.
+  It now always renders whole steps and keeps the rest for the next call: the same chord split anyhow is now
+  bit-for-bit the same as unsplit (it differed by up to 275 of 32767 before), and notes still land within 4 frames.
+
 ## 0.22 beta (2026-11-30)
 
 The plugins, the MPC and Paula's Revenge (the FM-1 is unchanged):

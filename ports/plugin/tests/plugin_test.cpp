@@ -5,6 +5,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cmath>
+#include <string>
+#include <vector>
 
 static int fails = 0;
 #define CHECK(c, ...) do { if (!(c)) { std::printf("FAIL " __VA_ARGS__); std::printf("\n"); fails++; } } while (0)
@@ -184,6 +186,59 @@ int main()
                   "state didn't restore CUTOFF");
             CHECK(q.tableFile(0) == "Basses/Square.wav" && q.tableFile(1).isEmpty(), "state didn't restore the wavetable file");
         }
+    }
+    {   // 0.23: a note lands where the host put it, wherever it falls in a block (the engine renders only up to it)
+        int lo = 1 << 30, hi = -1;
+        std::string row;
+        for (int o = 0; o < 512; o += 23) {
+            CraftyProcessor p;
+            p.prepareToPlay(48000.0, 512);
+            juce::AudioBuffer<float> buf(2, 512);
+            juce::MidiBuffer midi;
+            int on = -1;
+            for (int b = 0; b < 4 && on < 0; b++) {
+                buf.clear();
+                midi.clear();
+                if (b == 1)
+                    midi.addEvent(juce::MidiMessage::noteOn(1, 60, (juce::uint8)127), o);
+                p.processBlock(buf, midi);
+                for (int s = 0; s < 512 && on < 0; s++)
+                    if (std::abs(buf.getSample(0, s)) > 1.0e-4f)
+                        on = b * 512 + s;
+            }
+            const int late = on - (512 + o);
+            lo = std::min(lo, late);
+            hi = std::max(hi, late);
+            row += " " + std::to_string(late);
+        }
+        std::printf("plugin: a note's onset after its place (48 kHz, offsets 0..511 step 23):%s\nplugin: spread %d samples\n", row.c_str(), hi - lo);
+        CHECK(lo >= 0 && hi - lo <= 5, "notes wander by %d samples", hi - lo);
+        // the sound is the same however the host's blocks fall: a held chord in blocks of 512 and of 37
+        auto take = [](int block) {
+            CraftyProcessor p;
+            p.prepareToPlay(48000.0, 512);
+            juce::AudioBuffer<float> buf(2, block);
+            juce::MidiBuffer midi;
+            for (int k = 0; k < 3; k++)
+                midi.addEvent(juce::MidiMessage::noteOn(1, 48 + 7 * k, (juce::uint8)110), 0);
+            std::vector<float> out;
+            for (int done = 0; done < 96000; done += block) {
+                buf.clear();
+                p.processBlock(buf, midi);
+                midi.clear();
+                out.insert(out.end(), buf.getReadPointer(0), buf.getReadPointer(0) + block);
+            }
+            out.resize(96000);
+            return out;
+        };
+        const auto a = take(512), c = take(37);
+        double diff = 0, pk = 0;
+        for (size_t i = 0; i < a.size(); i++) {
+            diff = std::max(diff, (double)std::abs(a[i] - c[i]));
+            pk = std::max(pk, (double)std::abs(a[i]));
+        }
+        std::printf("plugin: a 2 s chord in blocks of 512 and of 37: largest difference %.3g (peak %.3f)\n", diff, pk);
+        CHECK(pk > 0.01 && diff == 0.0, "the block size changed the sound (%.3g)", diff);
     }
     pump();
     auto user = CraftyUserArea::file();

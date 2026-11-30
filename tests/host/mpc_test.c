@@ -224,6 +224,77 @@ int main(int argc, char **argv)
             e->destroy(q);
         }
     }
+    /* 0.23: a held chord sounds the same however the MPC splits its blocks (SAMPLE_ACCURATE renders any count from 1 to
+     * 128 frames): the engine keeps its 4-frame control step, so the envelopes and LFOs run at their own speed */
+    {
+        static int16_t ref[2 * 88200], got[2 * 88200];
+        int16_t *dst[2] = {ref, got};
+        int run, diff = 0, worst = 0, pkc = 0;
+        for (run = 0; run < 2; run++) {
+            void *q = e->create(dir);
+            uint8_t c[3] = {0x90, 48, 110};
+            int done = 0, k;
+            unsigned seed = 1;
+            e->set_param(q, "voices", "4");
+            e->set_param(q, "aa", "90");        /* a slow attack, filter and mod envelopes, a fast LFO: all control rate */
+            e->set_param(q, "fa", "90");
+            e->set_param(q, "ma", "90");
+            e->set_param(q, "l1rate", "110");
+            e->set_param(q, "dep0", "110");
+            e->set_param(q, "vol", "60");
+            for (k = 0; k < 3; k++) {
+                c[1] = (uint8_t)(48 + 7 * k);
+                e->midi(q, c, 3);
+            }
+            while (done < 88200) {
+                int n = run ? 1 + (int)((seed = seed * 1103515245u + 12345u) >> 16 & 127u) : 128;
+                if (n > 88200 - done)
+                    n = 88200 - done;
+                e->render(q, dst[run] + 2 * done, n);
+                done += n;
+            }
+            e->destroy(q);
+        }
+        for (i = 0; i < 2 * 88200; i++) {
+            int d = abs(ref[i] - got[i]);
+            if (d) diff++;
+            if (d > worst) worst = d;
+            if (abs(ref[i]) > pkc) pkc = abs(ref[i]);
+        }
+        printf("mpc: a 2 s chord in blocks of 128 and of 1..128 frames: %d samples differ (largest %d, peak %d)\n", diff, worst, pkc);
+        CHECK(pkc > 1000 && diff == 0, "the split changed the sound: %d samples differ, largest %d", diff, worst);
+    }
+    /* ... and a note still lands where the MPC put it: within 3 frames (one control step), the offset swept across a block */
+    {
+        int o, lo = 1 << 30, hi = -1;
+        for (o = 0; o < 128; o += 9) {
+            void *q = e->create(dir);
+            uint8_t c[3] = {0x90, 60, 127};
+            int b, k, on = -1;
+            static int16_t blk[2 * 128];
+            for (k = 0; k < 4 && on < 0; k++) {
+                int done = 0;
+                while (done < 128) {
+                    int n = 128 - done;
+                    if (k == 1 && done < o)
+                        n = o - done;
+                    if (k == 1 && done == o)
+                        e->midi(q, c, 3);
+                    e->render(q, blk, n);
+                    for (b = 0; b < n && on < 0; b++)
+                        if (abs(blk[2 * b]) > 3)
+                            on = k * 128 + done + b;
+                    done += n;
+                }
+            }
+            e->destroy(q);
+            on -= 128 + o;
+            if (on < lo) lo = on;
+            if (on > hi) hi = on;
+        }
+        printf("mpc: a note's onset after its place, offsets 0..127: %d..%d frames\n", lo, hi);
+        CHECK(lo >= 0 && hi - lo <= 4, "notes wander by %d frames", hi - lo);
+    }
     e->destroy(m);
     e->destroy(m2);
     remove(path);

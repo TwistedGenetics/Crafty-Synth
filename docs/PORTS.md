@@ -129,3 +129,10 @@ wavetable files, `TableIndex.txt`) and `cr_patch_random()` in `src/core/cr_patch
 defer bank builds out of the audio thread (`defer_tables`, `cr_inst_tables()`: the Tracker needs it) and play a
 host's wavetable file in place of a bank (`cr_inst_file_table()`). Since 0.22 each `cr_inst` builds its banks in its own working space (`cr_wt_build_s`), so instances on different
 threads can build at the same time; `cr_wt_build` (one shared space) stays for the FM-1.
+
+Timing (0.23): the engine steps its modulation every `CR_CTRL` (4) frames, a whole step for each `cr_synth_render`
+call, so a host asks it for whole steps only. The AU / VST3 renders up to the next MIDI event (or the block's end),
+rounded down to a step (`CraftyProcessor::renderEngineBlock`); the MPC, given any count from 1 to 128 frames
+(`SAMPLE_ACCURATE`), renders whole steps and keeps up to 3 frames for the next call (`render` in `cr_mpc.c`). Either
+way a note lands within 4 frames of its place and the sound doesn't depend on how the blocks fall
+(`tests/host/mpc_test.c`, `ports/plugin/tests/plugin_test.cpp`).

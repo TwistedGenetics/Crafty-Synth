@@ -57,6 +57,8 @@ typedef struct {
     int sus;
     uint32_t sus_bits[4];
     float vbuf[2 * CR_INST_FRAMES];
+    float carry[2 * CR_CTRL];                   /* 0.23: frames rendered past the last render()'s end (< CR_CTRL) */
+    uint32_t ncarry;
     uint32_t sslot;                             /* SAVE TO: a user slot, 64..191 */
     uint8_t col[2][NCOL];                       /* 0.19: a user table's view: its columns as last reported (0xFF: not yet) */
     uint32_t picgen[2], picid[2];               /* 0.20: the 3D picture asked for each wave's file, and which file */
@@ -844,30 +846,60 @@ static int get_param(void *p, const char *key, char *buf, int n)
     return snprintf(buf, (size_t)n, "%d", m->in.p.p[id]);
 }
 
-static void render(void *p, int16_t *out, int frames)
+/* 0.23: SAMPLE_ACCURATE asks for any count from 1 to 128 frames (the block split at its MIDI). The engine steps its
+ * envelopes and LFOs every CR_CTRL frames, a whole step each time it is asked for one, so a block that isn't a whole
+ * number of steps ran them fast: each split moved the modulation on by up to 3 frames. It now always renders whole
+ * steps and keeps the frames past the end for the next call; an event lands within 3 frames (68 us) of its place */
+static void render_steps(mpc_t *m, uint32_t frames)
 {
-    mpc_t *m = p;
     int i;
-    if (frames > (int)CR_INST_FRAMES)
-        frames = (int)CR_INST_FRAMES;
     poly_mode(m, poly_on(m));
-    cr_inst_render(&m->in, m->buf, (uint32_t)frames);   /* (polyphonic: voice 0, dry) */
+    cr_inst_render(&m->in, m->buf, frames);    /* (polyphonic: voice 0, dry) */
     if (m->poly) {
         int v;
         poly_sync(m);
         for (v = 1; v < m->nvoice; v++) {
             if (m->vnote[v] == 0xFF && !voice(m, v)->env[1].st)
                 continue;                       /* silent: nothing to add */
-            cr_synth_render(voice(m, v), m->vbuf, (uint32_t)frames);
-            for (i = 0; i < 2 * frames; i++)
+            cr_synth_render(voice(m, v), m->vbuf, frames);
+            for (i = 0; i < 2 * (int)frames; i++)
                 m->buf[i] += m->vbuf[i];
         }
-        cr_synth_fx(&m->fxs, m->buf, (uint32_t)frames);
+        cr_synth_fx(&m->fxs, m->buf, frames);
     }
-    for (i = 0; i < 2 * frames; i++) {
-        float x = m->buf[i] * 32767.f;
-        out[i] = (int16_t)(x > 32767.f ? 32767 : x < -32768.f ? -32768 : (int)x);
-    }
+}
+
+static int16_t s16(float v)
+{
+    float x = v * 32767.f;
+    return (int16_t)(x > 32767.f ? 32767 : x < -32768.f ? -32768 : (int)x);
+}
+
+static void render(void *p, int16_t *out, int frames)
+{
+    mpc_t *m = p;
+    uint32_t i, n, from, need, len;
+    if (frames > (int)CR_INST_FRAMES)
+        frames = (int)CR_INST_FRAMES;
+    if (frames <= 0)
+        return;
+    n = (uint32_t)frames;
+    from = m->ncarry < n ? m->ncarry : n;       /* first what the last call rendered ahead */
+    for (i = 0; i < 2 * from; i++)
+        out[i] = s16(m->carry[i]);
+    for (i = 0; i < 2 * (m->ncarry - from); i++)
+        m->carry[i] = m->carry[i + 2 * from];
+    m->ncarry -= from;
+    need = n - from;
+    if (!need)
+        return;
+    len = (need + CR_CTRL - 1) / CR_CTRL * CR_CTRL;   /* (<= 128: a whole number of steps) */
+    render_steps(m, len);
+    for (i = 0; i < 2 * need; i++)
+        out[2 * from + i] = s16(m->buf[i]);
+    m->ncarry = len - need;
+    for (i = 0; i < 2 * m->ncarry; i++)
+        m->carry[i] = m->buf[2 * need + i];
 }
 
 static void song_pos(void *p, double ppq, double bpm, int playing, int frames)
