@@ -280,9 +280,9 @@ jobs:
       - name: The MPC Sample package (for MPC SXL and Melodee) and its test under QEMU
         run: |
           v=$(tr -d ' \n' < VERSION)
-          sudo apt-get update -q && sudo apt-get install -y -q gcc-aarch64-linux-gnu qemu-user-static
+          sudo apt-get update -q && sudo apt-get install -y -q gcc-aarch64-linux-gnu qemu-user
           python3 ports/mpc-sample/package.py "dist/Crafty-Synth-$v-mpc.zip" -o "dist/Crafty-Synth-$v-mpc-sample.zip"
-          sh tests/mpc-sample/run.sh "dist/Crafty-Synth-$v-mpc-sample.zip"
+          RUN_ARM64="qemu-aarch64 -L /usr/aarch64-linux-gnu" sh tests/mpc-sample/run.sh "dist/Crafty-Synth-$v-mpc-sample.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: mpc-${{ github.sha }}
