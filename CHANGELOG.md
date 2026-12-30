@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.27 beta (2026-12-30)
+
+New: 500 more presets, built into the MPC versions (MPC Sample, and MPC One / Live etc.; the FM-1, AU / VST3 and the engine
+are unchanged):
+- **The library**: bass (B1-1 to B16-5), stabs and keys (S), pads and atmospheres (P), leads, sequences and FX (L), 125
+  each, after the 64 factory presets and your 128 user slots, which stay yours: 692 presets in all.
+- BANK now runs 1-8, U1-U16, B1-B16, S1-S16, P1-P16, L1-L16. PRESET and MPC's own preset menu list every one by name.
+- To change one, edit it and SAVE it to a user slot. Projects made with 0.26 open as they were; a recorded BANK or PRESET
+  move (automation) has a longer range now and must be recorded again.
+- Made by recipe and checked by measurement (`presets/make_library.py`): level, clipping, no two alike. The library is tested
+  under emulation, not yet on an MPC.
+
+## 0.26 beta (2026-12-29)
+
+New: the Akai MPC Sample (the FM-1, the AU / VST3 and the engine are unchanged; the MPC plays as before):
+- **`Crafty-Synth-X.Y-mpc-sample.zip`**: Crafty Synth as an instrument in **MPC SXL** or **Melodee**, which run from the
+  microSD card (Akai's own MPC Sample firmware takes effect plugins only). In SXL: the MPC's drawn screens, and named
+  knob pages of three. In Melodee: 19 pages of its own.
+- **User presets stay on the card.** Both run a plugin from a copy in RAM; in SXL a new file made there, such as the
+  first saved preset, was gone at power-off. The plugin now finds its real folder on the card.
+- Tested under emulation, with SXL alpha.0.1.0's own page and drawing code; it loads and plays on an MPC Sample in SXL.
+
 ## 0.25 beta (2026-11-30)
 
 Every version (the FM-1 first):

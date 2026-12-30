@@ -9,6 +9,7 @@ all three. Every release carries all three builds (Releases page):
 | `Crafty-Synth-X.Y-mac.zip` | macOS 11 or later, Apple Silicon and Intel: AU, VST3 and a standalone app |
 | `Crafty-Synth-X.Y-mpc.zip` | **every MPC and the Force on MPC OS 3.10.1+** (Akai's official plugin format) |
 | `Crafty-Synth-X.Y-mpc-armv7.zip`, `-mpc-aarch64.zip` | older MPC OS with root: the community MPC plugin installer (Gen1 / Gen2) |
+| `Crafty-Synth-X.Y-mpc-sample.zip` | the **MPC Sample** running MPC SXL or the Melodee firmware |
 
 **Status: built and tested in CI, not yet tried in a DAW or on an MPC.**
 
@@ -91,7 +92,8 @@ WT POS. A user bank (0.19) shows its own wave at WT POS, drawn by the engine as 
 (`Plugin Skins/sh_crafty_file1.png` / `2.png`, about 5 MB each, a second or so), then that view; if MPC still shows
 "close and reopen the plugin", it only loads skin pictures when the plugin opens.
 
-- **Presets**: BANK (1-8 factory, U1-U16 user) and SLOT step one at a time; PRESET runs through all 192, and MPC's
+- **Presets**: BANK (1-8 factory, U1-U16 user; 0.27 the library: B bass, S stabs and keys, P pads, L leads and FX,
+  1-16 each) and SLOT step one at a time; PRESET runs through all 692, and MPC's
   own PRESET menu lists them by name. **Saving** (0.18): pick a user slot with **SAVE TO** (it shows what's in it) and
   press **SAVE**: the patch goes into that slot and into `data/Crafty Synth.user`.
 - **Polyphony** (0.18): **VOICES** on the OSC page: MONO, 2, 4, 6 or 8 (the default). The effects run once over all the
@@ -112,6 +114,25 @@ WT POS. A user bank (0.19) shows its own wave at WT POS, drawn by the engine as 
   KEEP leaves the banks and files alone, NEW gives each oscillator a random factory bank and, half the time, one of your
   files.
 - **The arp-seq follows the MPC's tempo and transport.** The MPC project keeps the patch.
+
+## MPC Sample
+
+Akai's MPC Sample firmware (1.4) loads effect plugins only, so Crafty Synth runs in a mod that starts from the microSD
+card: [MPC SXL](https://mpcsxl.com) or [Melodee](https://github.com/keremimo/melodee-sample). Copy the folder in
+`Crafty-Synth-X.Y-mpc-sample.zip` into `SXL/VST2 Plugins` (SXL) or `Melodee/Plugins` (Melodee); `INSTALL.txt` has the steps.
+`ports/mpc-sample/package.py` makes it from the MPC package.
+
+- **SXL** (alpha.0.1.0) reads `plugin.json`, draws `SXL Skin/TUI.json` (2 MB at most: the MPC's skin without its white
+  space) and makes its knob pages from `Plugin Skins/TUI.json` (1 MB at most, a parameter nested in its tab's object:
+  `sxl_pages()`). CHOP + B1 switches between the drawn screen and the knob pages.
+- **Melodee** reads `sample-pages.json`: rows of three for K1-K3.
+- **User presets and wavetables**: the plugin folder's `data` (`Crafty Synth.user`, `Wavetables/`). Both mods run a plugin
+  from a folder in RAM. Melodee links the folders on the card; SXL links each file, so a new file would stay in RAM:
+  the engine follows `data/README.txt`'s link to the card (`card_dir()` in `cr_mpc.c`), so the zip carries that file.
+- **Test**: `sh tests/mpc-sample/run.sh <zip>` stages it as each mod does and plays every factory preset under QEMU.
+
+**Status: 0.26 loads and plays on an MPC Sample in SXL; the 0.27 library is tested under emulation only.** Its CPU load
+isn't measured there: lower VOICES if it crackles.
 
 ## How it's built
 

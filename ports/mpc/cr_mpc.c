@@ -22,6 +22,8 @@
 #include "cr_mpc_pic.h"
 #include "cr_keys.h"
 #include "cr_mpc_lists.h"
+#include "cr_library.h"
+#include "cr_mpc_slots.h"
 
 #define NKEY (CR_NP)
 static mpc_list_t LISTS[CR_NP];
@@ -410,6 +412,43 @@ static void poly_sync(mpc_t *m)
     m->fxs.tempo = m->in.syn.tempo;
 }
 
+/* ---- the presets as the MPC lists them (cr_mpc_slots.h) ---- */
+static int slot_get(mpc_t *m, uint32_t slot, cr_patch_t *out)
+{
+    if (slot < CR_NPRESET)
+        return cr_preset_get(m->user, slot, out);
+    memcpy(out, CR_LIBRARY[(slot - CR_NPRESET) % CR_NLIB], CR_PATCH_BYTES);
+    (void)cr_patch_check(out);
+    return 1;
+}
+static void bank_label(uint32_t bank, char *b)      /* "3", "U12", "B16" */
+{
+    if (bank < CR_NFACTORY / 8u)
+        sprintf(b, "%u", (unsigned)(bank + 1u) & 0xFFu);
+    else if (bank < CR_NPRESET / 8u)
+        sprintf(b, "U%u", (unsigned)(bank - CR_NFACTORY / 8u + 1u) & 0xFFu);
+    else
+        sprintf(b, "%c%u", "BSPL"[(bank - CR_NPRESET / 8u) / MPC_SETBANKS % CR_LIB_SETS],
+                (unsigned)((bank - CR_NPRESET / 8u) % MPC_SETBANKS + 1u) & 0xFFu);
+}
+static void slot_label(uint32_t slot, char *b)
+{
+    uint32_t place, bank = mpc_bank_of(slot, &place);
+    bank_label(bank, b);
+    sprintf(b + strlen(b), "-%u", (unsigned)(place + 1u) & 0xFFu);
+}
+static void slot_load(mpc_t *m, uint32_t slot)      /* reported by mpc_engine_changed */
+{
+    cr_patch_t t;
+    if (slot >= MPC_NSLOT || slot == m->in.cur)
+        return;
+    all_off(m);
+    (void)slot_get(m, slot, &t);
+    m->in.cur = (uint16_t)slot;
+    m->in.dirty = 0;
+    cr_inst_use(&m->in, &t);
+}
+
 /* SAVE: the working patch into user slot m->sslot, and the user file written back */
 static char UFILE[1100];
 static void save_slot(mpc_t *m)
@@ -472,14 +511,36 @@ static const char *uname(void *ctx, uint32_t u)
     return b ? b->name : "";                    /* empty: "USER 3", the list's own name */
 }
 
+/* 0.26: the data folder on the card. SXL on the MPC Sample runs a plugin from a folder in RAM where each file is a link
+ * to the card's: a new file made there (the first SAVE) would be gone at power-off. data/README.txt, which the package
+ * carries, shows where its link points; anywhere else it is a plain file and dir is kept. */
+static const char *card_dir(const char *dir, char *out, size_t n)
+{
+    char path[1100], *real, *sl;
+    struct stat st;
+    if (!dir)
+        return dir;
+    snprintf(path, sizeof path, "%s/README.txt", dir);
+    if (lstat(path, &st) || !S_ISLNK(st.st_mode) || !(real = realpath(path, 0)))
+        return dir;
+    if ((sl = strrchr(real, '/')) != 0 && sl != real && (size_t)(sl - real) < n) {
+        *sl = 0;
+        strcpy(out, real);
+        dir = out;
+    }
+    free(real);
+    return dir;
+}
 static void *create(const char *dir)
 {
+    char card[900];
     mpc_t *m = calloc(1, sizeof *m);
     char path[1024];
     FILE *f;
     int k;
     if (!m)
         return 0;
+    dir = card_dir(dir, card, sizeof card);
     tables();
     memset(m->user, 0xFF, sizeof m->user);
     if (dir) {
@@ -591,7 +652,7 @@ static void state_set(mpc_t *m, const char *s)
         return;
     all_off(m);
     cr_inst_use(&m->in, &pt);
-    m->in.cur = (uint16_t)(cur % CR_NPRESET);
+    m->in.cur = (uint16_t)(cur % MPC_NSLOT);
     m->in.dirty = (uint8_t)(dirty != 0);
     (void)cr_inst_take_patch_changed(&m->in);
     {   /* 0.13: the wavetable files, by path (their numbers may differ on another MPC) */
@@ -629,16 +690,16 @@ static void set_param(void *p, const char *key, const char *val)
         state_set(m, val);
         return;
     }
-    if (!strcmp(key, "pbank") || !strcmp(key, "pslot")) {   /* bank 0..23 x slot 1..8 */
-        int v = (int)(atof(val) + 0.5), b = m->in.cur / 8, s = m->in.cur % 8;
+    if (!strcmp(key, "pbank") || !strcmp(key, "pslot")) {   /* bank 0..87 x slot 1..8 */
+        int v = (int)(atof(val) + 0.5), b, s;
+        uint32_t place;
+        b = (int)mpc_bank_of(m->in.cur, &place);
+        s = (int)place;
         if (key[1] == 'b')
-            b = v < 0 ? 0 : v > (int)CR_NPRESET / 8 - 1 ? (int)CR_NPRESET / 8 - 1 : v;
+            b = v < 0 ? 0 : v > (int)MPC_NBANK - 1 ? (int)MPC_NBANK - 1 : v;
         else
             s = v < 1 ? 0 : v > 8 ? 7 : v - 1;
-        if (b * 8 + s != m->in.cur) {
-            all_off(m);
-            cr_inst_load(&m->in, (uint32_t)(b * 8 + s));   /* reported by mpc_engine_changed */
-        }
+        slot_load(m, mpc_slot_at((uint32_t)b, (uint32_t)s));
         return;
     }
     if (!strcmp(key, "table1") || !strcmp(key, "table2")) {
@@ -712,10 +773,8 @@ static void set_param(void *p, const char *key, const char *val)
     }
     if (!strcmp(key, "preset")) {
         int n = (int)(atof(val) + 0.5);
-        if (n >= 0 && n < (int)CR_NPRESET && n != m->in.cur) {
-            all_off(m);
-            cr_inst_load(&m->in, (uint32_t)n);  /* reported by mpc_engine_changed */
-        }
+        if (n >= 0)
+            slot_load(m, (uint32_t)n);
         return;
     }
     if ((id = param_of(key)) < 0)
@@ -807,23 +866,25 @@ static int get_param(void *p, const char *key, char *buf, int n)
         return snprintf(buf, (size_t)n, "%u", (unsigned)m->rdepth);
     if (!strcmp(key, "rdepth_display"))
         return snprintf(buf, (size_t)n, "%u%%", (unsigned)((m->rdepth * 100u + 63u) / 127u));
-    if (!strcmp(key, "pbank"))
-        return snprintf(buf, (size_t)n, "%d", m->in.cur / 8);
-    if (!strcmp(key, "pslot"))
-        return snprintf(buf, (size_t)n, "%d", m->in.cur % 8 + 1);
-    if (!strcmp(key, "pbank_display")) {        /* "3" (factory bank 3), "U12" (user bank 12) */
-        int b = m->in.cur / 8;
-        return b < 8 ? snprintf(buf, (size_t)n, "%d", b + 1) : snprintf(buf, (size_t)n, "U%d", b - 7);
+    if (!strcmp(key, "pbank") || !strcmp(key, "pslot")) {
+        uint32_t place, b = mpc_bank_of(m->in.cur, &place);
+        return snprintf(buf, (size_t)n, "%u", (unsigned)(key[1] == 'b' ? b : place + 1u));
+    }
+    if (!strcmp(key, "pbank_display")) {        /* "3" (factory bank 3), "U12" (user bank 12), "B4" (the library's bass) */
+        char lab[16];
+        uint32_t place;
+        bank_label(mpc_bank_of(m->in.cur, &place), lab);
+        return snprintf(buf, (size_t)n, "%s", lab);
     }
     if (!strncmp(key, "preset:", 7) || !strcmp(key, "preset_display")) {   /* "U1-1 MY SAW" */
         int s = key[6] == ':' ? atoi(key + 7) : m->in.cur;
-        char lab[8];
+        char lab[24];
         cr_patch_t pt;
         int real;
-        if (s < 0 || s >= (int)CR_NPRESET)
+        if (s < 0 || s >= (int)MPC_NSLOT)
             return 0;
-        cr_preset_label((uint32_t)s, lab);
-        real = cr_preset_get(m->user, (uint32_t)s, &pt);
+        slot_label((uint32_t)s, lab);
+        real = slot_get(m, (uint32_t)s, &pt);
         return snprintf(buf, (size_t)n, "%s %s", lab, real ? pt.name : "(empty)");
     }
     us = strstr(key, "_display");

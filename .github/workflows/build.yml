@@ -277,6 +277,12 @@ jobs:
           python3 ports/mpc/official.py "dist/Crafty-Synth-$v-mpc-armv7.zip" "dist/Crafty-Synth-$v-mpc-aarch64.zip" \
             -o "dist/Crafty-Synth-$v-mpc.zip"
           ls -l dist
+      - name: The MPC Sample package (for MPC SXL and Melodee) and its test under QEMU
+        run: |
+          v=$(tr -d ' \n' < VERSION)
+          sudo apt-get update -q && sudo apt-get install -y -q gcc-aarch64-linux-gnu qemu-user-static
+          python3 ports/mpc-sample/package.py "dist/Crafty-Synth-$v-mpc.zip" -o "dist/Crafty-Synth-$v-mpc-sample.zip"
+          sh tests/mpc-sample/run.sh "dist/Crafty-Synth-$v-mpc-sample.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: mpc-${{ github.sha }}
@@ -342,6 +348,7 @@ jobs:
             dist/Crafty-Synth-${{ steps.ver.outputs.version }}-mpc.zip
             dist/Crafty-Synth-${{ steps.ver.outputs.version }}-mpc-armv7.zip
             dist/Crafty-Synth-${{ steps.ver.outputs.version }}-mpc-aarch64.zip
+            dist/Crafty-Synth-${{ steps.ver.outputs.version }}-mpc-sample.zip
             dist/SHA256SUMS
           body: |
             Crafty Synth — a CRAFTsynth 2.0-style monophonic wavetable synth for the **M-VAVE FM-1**: 8 oscillators, 16 oscillator modifiers, spread into unison or chords, a morphing filter, three envelopes, two LFOs, an 8-slot mod matrix, glide, distortion, delay and a sequenced arpeggiator. 64 presets; your own wavetables from Serum / Vital WAVs.
@@ -350,7 +357,7 @@ jobs:
 
             **Install:** open the [web flasher](https://twistedgenetics.github.io/Crafty-Synth/flasher/) in Chrome or Edge with the FM-1 on USB, back up, and pick this release (or download `Crafty-Synth-${{ steps.ver.outputs.version }}.fwsc` and choose the file).
 
-            **Also as plugins, the same engine:** `Crafty-Synth-${{ steps.ver.outputs.version }}-mac.zip` (AU / VST3 / standalone, macOS) and `Crafty-Synth-${{ steps.ver.outputs.version }}-mpc.zip` (every MPC and the Force on MPC OS 3.10.1+, Akai's official External Plugin Support: unzip into a "VST2 Plugins" folder), plus `-mpc-armv7.zip` / `-mpc-aarch64.zip` for the community MPC plugin installer. Install notes: [docs/PORTS.md](https://github.com/${{ github.repository }}/blob/main/docs/PORTS.md). Built and tested in CI; not yet tried in a DAW or on an MPC.
+            **Also as plugins, the same engine:** `Crafty-Synth-${{ steps.ver.outputs.version }}-mac.zip` (AU / VST3 / standalone, macOS) and `Crafty-Synth-${{ steps.ver.outputs.version }}-mpc.zip` (every MPC and the Force on MPC OS 3.10.1+, Akai's official External Plugin Support: unzip into a "VST2 Plugins" folder), plus `-mpc-armv7.zip` / `-mpc-aarch64.zip` for the community MPC plugin installer, and `-mpc-sample.zip` for the MPC Sample running MPC SXL or Melodee. Install notes: [docs/PORTS.md](https://github.com/${{ github.repository }}/blob/main/docs/PORTS.md). Built and tested in CI; not yet tried in a DAW or on an MPC.
 
             **Editor:** [twistedgenetics.github.io/Crafty-Synth/editor](https://twistedgenetics.github.io/Crafty-Synth/editor/). Manual: [docs/MANUAL.md](https://github.com/${{ github.repository }}/blob/main/docs/MANUAL.md). What's new: [CHANGELOG](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md).
       - name: Redeploy the flasher site (lists this release)

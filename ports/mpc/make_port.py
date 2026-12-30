@@ -279,6 +279,7 @@ def main():
     run(sys.executable, "tools/gen_wavetables.py", GEN / "cr_wavetables.h")
     run(sys.executable, "tools/gen_presets.py", GEN / "cr_presets.h")
     run(sys.executable, "tools/gen_presets.py", "--keys", GEN / "cr_keys.h")
+    run(sys.executable, "tools/gen_library.py", GEN / "cr_library.h")
     exe = PORT / "build" / "gen_params"
     run(os.environ.get("CC", "cc"), "-O1", "-std=c99", "-Wall", "-Wextra", "-Werror", "-Isrc/core", "-Isrc/dsp",
         "-Isrc/host", f"-I{GEN}", f"-I{PORT}", PORT / "gen_params.c", "src/core/cr_patch.c", "src/core/cr_text.c",

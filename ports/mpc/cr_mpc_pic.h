@@ -276,7 +276,12 @@ static uint32_t pic_request(const char *dir, int k, const int16_t (*w)[CR_WT_N])
         }
     }
     memcpy(PIC_JOB[k].w, w, sizeof PIC_JOB[k].w);
-    snprintf(PIC_JOB[k].path, sizeof PIC_JOB[k].path, "%s/../Plugin Skins/sh_crafty_file%d.png", dir, k + 1);
+    {   /* 0.26: the MPC Sample's package keeps the drawn skin in "SXL Skin" (ports/mpc-sample) */
+        struct stat st;
+        snprintf(PIC_JOB[k].path, sizeof PIC_JOB[k].path, "%s/../SXL Skin", dir);
+        snprintf(PIC_JOB[k].path, sizeof PIC_JOB[k].path, "%s/../%s/sh_crafty_file%d.png", dir,
+                 !stat(PIC_JOB[k].path, &st) && S_ISDIR(st.st_mode) ? "SXL Skin" : "Plugin Skins", k + 1);
+    }
     g = ++PIC_JOB[k].gen;
     pthread_cond_signal(&PIC_WAKE);
     pthread_mutex_unlock(&PIC_LOCK);

@@ -1,12 +1,13 @@
 # Crafty Synth: working rules
 
-Crafty Synth ships three ways from this one repo, all running the same engine:
+Crafty Synth ships four ways from this one repo, all running the same engine:
 
 | Port | Where | Builds in CI job |
 |---|---|---|
 | **M-VAVE FM-1 firmware** (the original) | `src/app`, `src/hardware`, `x0x-firmware` | `firmware` |
 | **AU / VST3 / standalone (macOS)** | `ports/plugin` (JUCE; its window is `web/editor`) | `plugin-mac` |
 | **MPC plugin** (Gen1 MPC / Force: armv7; Gen2: aarch64) | `ports/mpc` (the `external/mpc-vst-plugins` toolkit) | `mpc` |
+| **MPC Sample** (in MPC SXL or Melodee) | `ports/mpc-sample` (the MPC package, with its own pages and folders) | `mpc` |
 
 Shared by all three: `src/core` (patch, arp, value text, user area), `src/dsp` (the synth), `src/host` (the engine as
 an instance, and the editor protocol for the plugins), `web/editor` (the web editor, and the plugin's window).
@@ -20,7 +21,8 @@ an instance, and the editor protocol for the plugins), `web/editor` (the web edi
      `src/core/cr_text.c`, its page in `TX_PAGE` there, the FM-1's page in `src/app/cr_app.c`, the editor
      (`tools/gen_presets.py --meta web/editor/meta.js`, its panel in `web/editor/app.js`), the MPC
      (`python3 ports/mpc/make_port.py`, and a page for it in `ports/mpc/gen_params.c`'s `SECTIONS`; an oscillator
-     value also goes on the hand-made OSC page, `OSC` in `make_port.py`). The AU / VST3
+     value also goes on the hand-made OSC page, `OSC` in `make_port.py`), the MPC Sample (`PAGES` in
+     `ports/mpc-sample/package.py`, which fails if one is on no page). The AU / VST3
      picks it up by itself (its parameters come from `cr_patch.h` and `cr_keys.h`).
    - Every parameter is also a mod destination: append a `CR_D_` (cr_patch.h), its name (`CR_DEST_NAME`), its
      parameter in `DEST_P` (cr_synth.c), and read it in the engine through the matrix (`e[]`, or `er()` for a stepped

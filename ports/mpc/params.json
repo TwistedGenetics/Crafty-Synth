@@ -1,9 +1,9 @@
 {
  "name": "Crafty Synth",
  "params": [
-  {"key": "pbank", "name": "BANK", "min": 0, "max": 23, "default": 0, "display": "int", "dynamic_display": true, "refresh_display": true},
+  {"key": "pbank", "name": "BANK", "min": 0, "max": 87, "default": 0, "display": "int", "dynamic_display": true, "refresh_display": true},
   {"key": "pslot", "name": "SLOT", "min": 1, "max": 8, "default": 1, "display": "int", "refresh_display": true},
-  {"key": "preset", "name": "PRESET", "min": 0, "max": 191, "default": 0, "display": "int", "dynamic_display": true, "refresh_display": true, "nudge_pct": 10},
+  {"key": "preset", "name": "PRESET", "min": 0, "max": 691, "default": 0, "display": "int", "dynamic_display": true, "refresh_display": true, "nudge_pct": 10},
   {"key": "w1pos", "name": "WAVE 1", "min": 0, "max": 127, "default": 127, "dynamic_display": true},
   {"key": "w2pos", "name": "WAVE 2", "min": 0, "max": 127, "default": 96, "dynamic_display": true},
   {"key": "mix", "name": "OSC MIX", "min": 0, "max": 127, "default": 0, "dynamic_display": true},

@@ -38,6 +38,7 @@ mkdir -p build/host/wav
 python3 tests/host/wav_ref.py build/host/wav build/host/wav_test
 # the MPC plugin's engine (ports/mpc) through the toolkit's engine interface
 python3 tools/gen_presets.py --keys build/gen/cr_keys.h
+python3 tools/gen_library.py build/gen/cr_library.h
 # shellcheck disable=SC2086
 $CC $W $SAN -Wno-unused-parameter -Isrc/host -Iports/mpc -Iexternal/mpc-vst-plugins/wrapper tests/host/mpc_test.c \
     ports/mpc/cr_mpc.c src/host/cr_inst.c src/host/cr_wav.c src/host/cr_tables.c $CORE -lm -lpthread -o build/host/mpc_test

@@ -8,6 +8,8 @@
 #include "cr_keys.h"
 #include "cr_mpc_lists.h"
 #include "cr_tables.h"
+#include "cr_library.h"
+#include "cr_mpc_slots.h"
 
 static void js(const char *s)
 {
@@ -47,15 +49,15 @@ int main(void)
     mpc_list_t l;
     char key[16];
     printf("{\n \"name\": \"Crafty Synth\",\n \"params\": [\n");
-    /* the preset three ways: BANK (1-8 factory, U1-U16 user) and SLOT step one a click; PRESET (all 192, MPC's
+    /* the preset three ways: BANK (1-8 factory, U1-U16 user, 0.27 the library) and SLOT step one a click; PRESET (all 692, MPC's
      * PRESET menu) moves one a Q-Link event or wheel click with nudge_pct */
     printf("  {\"key\": \"pbank\", \"name\": \"BANK\", \"min\": 0, \"max\": %u, \"default\": 0, \"display\": \"int\", "
-           "\"dynamic_display\": true, \"refresh_display\": true},\n", CR_NPRESET / 8u - 1u);
+           "\"dynamic_display\": true, \"refresh_display\": true},\n", MPC_NBANK - 1u);
     printf("  {\"key\": \"pslot\", \"name\": \"SLOT\", \"min\": 1, \"max\": 8, \"default\": 1, \"display\": \"int\", "
            "\"refresh_display\": true},\n");
     printf("  {\"key\": \"preset\", \"name\": \"PRESET\", \"min\": 0, \"max\": %u, \"default\": 0, \"display\": \"int\", "
            "\"dynamic_display\": true, \"refresh_display\": true, \"nudge_pct\": 10}",
-           CR_NPRESET - 1u);
+           MPC_NSLOT - 1u);
     for (i = 0; i < CR_NP; i++) {
         char name[32];
         const char *pg = cr_param_page(i);
