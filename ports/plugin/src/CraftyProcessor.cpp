@@ -3,6 +3,7 @@
 #include "CraftyProcessor.h"
 #include <cstring>
 #include "cr_keys.h"
+#include "cr_plib.h"
 
 static_assert(sizeof CR_KEY / sizeof CR_KEY[0] == CR_NP, "cr_keys.h is stale: tools/gen_presets.py --keys");
 
@@ -357,7 +358,14 @@ void CraftyProcessor::sendEvent(uint32_t kind)
 void CraftyProcessor::timerCallback()
 {
     if (patchNews.exchange(false)) {
+        {
+            const juce::ScopedLock sl(lock);
+            if (!keepLib)
+                libCur = -1;                        // a program change by MIDI, or a patch from the editor
+            keepLib = false;
+        }
         syncParamsFromEngine();
+        tellProgram();
         sendEvent(1);
         updateHostDisplay(ChangeDetails().withProgramChanged(true));
         for (auto &w : toUi)
@@ -436,25 +444,49 @@ void CraftyProcessor::userAreaChanged()
 }
 
 // ------------------------------------------------------------------------------------------- programs ---
+int CraftyProcessor::getNumPrograms() { return (int)(CR_NPRESET + CR_PLIB_N); }
 int CraftyProcessor::getCurrentProgram()
 {
     const juce::ScopedLock sl(lock);
-    return inst->cur;
+    return libCur >= 0 ? (int)CR_NPRESET + libCur : inst->cur;
 }
 void CraftyProcessor::setCurrentProgram(int index)
 {
-    if (index < 0 || index >= CR_NPRESET)
+    if (index < 0 || index >= getNumPrograms())
         return;
     {
         const juce::ScopedLock sl(lock);
         cr_inst_all_off(inst.get());
-        cr_inst_load(inst.get(), (uint32_t)index);
+        if (index >= (int)CR_NPRESET) {             /* 0.28: a library preset */
+            cr_patch_t p;
+            std::memcpy(&p, CR_PLIB[index - (int)CR_NPRESET], CR_PATCH_BYTES);
+            if (cr_patch_check(&p) != 0)
+                return;
+            cr_inst_use(inst.get(), &p);
+            inst->dirty = 0;
+            libCur = index - (int)CR_NPRESET;
+        } else {
+            cr_inst_load(inst.get(), (uint32_t)index);
+            libCur = -1;
+        }
+        (void)cr_inst_take_patch_changed(inst.get());   // (not a change from inside: libCur stands)
     }
     syncParamsFromEngine();
+    tellProgram();
     sendEvent(1);
+    updateHostDisplay(ChangeDetails().withProgramChanged(true));
+}
+void CraftyProcessor::tellProgram()
+{
+    if (toEditorProgram)
+        toEditorProgram(getCurrentProgram());
 }
 const juce::String CraftyProcessor::getProgramName(int index)
 {
+    if (index >= (int)CR_NPRESET && index < getNumPrograms()) {   /* "L0001 VOID REESE" */
+        const int k = index - (int)CR_NPRESET;
+        return juce::String("L") + juce::String(k + 1).paddedLeft('0', 4) + " " + CR_PLIB_NAME[k];
+    }
     if (index < 0 || index >= CR_NPRESET)
         return {};
     char label[8];
@@ -470,7 +502,8 @@ const juce::String CraftyProcessor::getProgramName(int index)
 void CraftyProcessor::getStateInformation(juce::MemoryBlock &dest)
 {
     const juce::ScopedLock sl(lock);
-    uint8_t h[8] = {'C', 'R', 'S', '1', (uint8_t)(inst->cur & 0xFF), (uint8_t)(inst->cur >> 8), inst->dirty, 0};
+    const int cur = libCur >= 0 ? (int)CR_NPRESET + libCur : inst->cur;   /* 0.28: 192.. a library preset */
+    uint8_t h[8] = {'C', 'R', 'S', '1', (uint8_t)(cur & 0xFF), (uint8_t)(cur >> 8), inst->dirty, 0};
     dest.append(h, sizeof h);
     dest.append(&inst->p, CR_PATCH_BYTES);
     dest.append(&inst->g, sizeof inst->g);
@@ -503,7 +536,10 @@ void CraftyProcessor::setStateInformation(const void *data, int size)
         const juce::ScopedLock sl(lock);
         cr_inst_all_off(inst.get());
         cr_inst_use(inst.get(), &p);
-        inst->cur = (uint16_t)((d[4] | d[5] << 8) % CR_NPRESET);
+        const int cur = d[4] | d[5] << 8;
+        libCur = cur >= (int)CR_NPRESET && cur < (int)(CR_NPRESET + CR_PLIB_N) ? cur - (int)CR_NPRESET : -1;
+        inst->cur = (uint16_t)(libCur >= 0 ? 0 : cur % CR_NPRESET);
+        keepLib = libCur >= 0;                      // the patch news this makes is the project's, not a change
         inst->dirty = d[6];
         const int gat = 8 + (int)CR_PATCH_BYTES, uat = gat + (int)sizeof(cr_globals_t);
         if (size >= uat) {
@@ -513,8 +549,8 @@ void CraftyProcessor::setStateInformation(const void *data, int size)
                 inst->g = g;
         }
         if (size >= uat + 8 && d[uat] == 'U' && d[uat + 1] == 'I') {   /* the window (0.8 on) */
-            editorW = juce::jlimit(700, 4000, d[uat + 2] | d[uat + 3] << 8);
-            editorH = juce::jlimit(400, 3000, d[uat + 4] | d[uat + 5] << 8);
+            editorW = juce::jlimit(600, 4000, d[uat + 2] | d[uat + 3] << 8);
+            editorH = juce::jlimit(240, 3000, d[uat + 4] | d[uat + 5] << 8);
             const int asp = d[uat + 6] | d[uat + 7] << 8;
             if (asp >= 500 && asp <= 4000)          /* (0.8's own state had a text here: ignored) */
                 layoutAspect = asp / 1000.0;

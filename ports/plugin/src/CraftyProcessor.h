@@ -74,7 +74,7 @@ public:
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 2.0; }
 
-    int getNumPrograms() override { return CR_NPRESET; }
+    int getNumPrograms() override;                  // 0.28: the 192 presets, then the library's 2000 (cr_plib.h)
     int getCurrentProgram() override;
     void setCurrentProgram(int index) override;
     const juce::String getProgramName(int index) override;
@@ -94,9 +94,11 @@ public:
     bool setTableFile(int k, const juce::String &path);
     void tablesFromEditor(const juce::var &v);
     std::function<void(const juce::var &)> toEditorTables;
+    std::function<void(int)> toEditorProgram;       // 0.28: the program now playing (a library preset too)
+    void tellProgram();
     juce::String tableFile(int k) const { return tablePath[(size_t)(k & 1)]; }
     // the window: its size and the layout's shape (width / height), kept in the project
-    int editorW = 1240, editorH = 860;
+    int editorW = 1200, editorH = 600;              // 0.28: the whole synth, landscape
     double layoutAspect = 1.6;
     static constexpr int numParams = CR_NP;
 
@@ -112,6 +114,8 @@ private:
     std::array<std::array<int16_t, 5 * CR_WT_N>, 2> tableWaves{};   // their waves (the instance builds from them)
     void sendTables();
     std::unique_ptr<cr_inst_t> inst;
+    int libCur = -1;                                // 0.28: the library preset playing (0..), or -1: inst->cur's
+    bool keepLib = false;                           // a project's library preset: kept through its patch news
     juce::CriticalSection lock;                     // the instance: the audio thread and the editor's commands
     std::array<juce::AudioParameterInt *, CR_NP> params{};
     std::array<std::atomic<int>, CR_NP> lastHost;   // each parameter as last seen from (or told to) the host

@@ -83,12 +83,17 @@ a { color: var(--acc); }
 
 /* inside the AU / VST3 plugin: the host plays the sound and the plugin is always "connected" */
 body.plugin #audio, body.plugin #connect, body.plugin .meter, body.plugin a[href*="flasher"] { display: none; }
-/* the plugin's window: 0.7's layout at one width, zoomed to the window (app.js applyScale) */
-body.plugin { margin: 0; overflow-x: hidden; }
+/* the plugin's window (0.28): 0.7's panels six across in two rows, the pattern and the keys side by side below, the
+   whole synth zoomed to fit the window (app.js applyScale): no scrolling, the corner scales it all */
+html.plugin { overflow: hidden; }
+body.plugin { margin: 0; overflow: hidden; }
 body.plugin .rack { max-width: none; }
 body.plugin .osc, body.plugin .voice, body.plugin .filter, body.plugin .env, body.plugin .lfo, body.plugin .matrix,
-body.plugin .fx, body.plugin .arp { grid-column: span 4 !important; }   /* 0.7's three columns at every window size */
+body.plugin .fx, body.plugin .arp { grid-column: span 2 !important; }
 body.plugin .panel.wide { margin-left: 16px; margin-right: 16px; max-width: none; }
+body.plugin .bottomrow { display: grid; grid-template-columns: 2fr 3fr; gap: 10px; margin: 10px 16px 0; padding-bottom: 12px; }
+body.plugin .bottomrow > .panel.wide { margin: 0; }
+body.plugin p.small { display: none; }
 /* the plugin's resize handle (app.js resizeHandle): stays in the window's corner whatever the zoom */
 .resizer { position: fixed; right: 0; bottom: 0; width: 22px; height: 22px; cursor: nwse-resize; z-index: 100;
   background: linear-gradient(135deg, transparent 0 45%, var(--soft) 45% 52%, transparent 52% 62%, var(--soft) 62% 69%,

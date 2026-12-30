@@ -30,7 +30,8 @@ endif()
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(GEN "${CMAKE_CURRENT_BINARY_DIR}/gen")
 file(MAKE_DIRECTORY "${GEN}")
-foreach(step "gen_wavetables.py;cr_wavetables.h" "gen_presets.py;cr_presets.h" "gen_presets.py;--keys;cr_keys.h")
+foreach(step "gen_wavetables.py;cr_wavetables.h" "gen_presets.py;cr_presets.h" "gen_presets.py;--keys;cr_keys.h"
+        "gen_library.py;--plugin;cr_plib.h")
     list(POP_BACK step out)
     list(POP_FRONT step script)
     execute_process(COMMAND "${Python3_EXECUTABLE}" "${REPO}/tools/${script}" ${step} "${GEN}/${out}"

@@ -2,6 +2,7 @@
 // Crafty Synth editor: the panels (after Serum 2 and Shrub, in the FM-1's themes), the preview (the firmware's engine
 // in WebAssembly), the FM-1 over Web MIDI, user wavetables from WAV files. Copyright (C) 2026 Jamie (TwistedGenetics).
 import M from "./meta.js";
+import LIB from "./library.js";
 import { fmt, choices, PI, bankOf, band, bandVal, LISTS } from "./format.js";
 import { Device, WORKING, inPlugin } from "./device.js";
 import { parseWav, makeBank, defaultPicks, bankBytes, bankName, N, PEAK } from "./serum.js";
@@ -265,8 +266,15 @@ function buildPresetList() {
     slot.append(el("option", { value: i, textContent: `${label(i)}  ${n || "(empty)"}` }));
   }
   sel.append(fg, ug);
+  // 0.28: the library (presets/, tools/gen_library.py --js): 2000 more, by kind; L0001.. as the plugin's host lists them
+  let g = null, k = -1;
+  LIB.presets.forEach(([kind, name], i) => {
+    if (kind !== k) { k = kind; g = el("optgroup", { label: `LIBRARY · ${LIB.kinds[kind]}` }); sel.append(g); }
+    g.append(el("option", { value: 192 + i, textContent: `L${String(i + 1).padStart(4, "0")}  ${name}` }));
+  });
   sel.value = cur;
 }
+function libBytes(i) { return Uint8Array.from(atob(LIB.presets[i][2]), (c) => c.charCodeAt(0)); }
 async function readUserNames() {          // the user presets' names, from the FM-1 (a patch each)
   for (let i = 0; i < 128; i++) {
     try {
@@ -750,7 +758,10 @@ async function connect() {
     status("Connected: reading the user wavetables...");
     await readUserBanks();
     status("Connected");
-    if (inPlugin) window.__JUCE__.backend.emitEvent("crafty-tables", { get: 1 });
+    if (inPlugin) {
+      window.__JUCE__.backend.emitEvent("crafty-tables", { get: 1 });
+      window.__JUCE__.backend.emitEvent("crafty-program", { n: -1 });   // which program (a library one?)
+    }
   } catch (e) { status(e); }
 }
 async function pull() { loadBytes((await dev.getPatch(0x3fff)).bytes); }
@@ -762,21 +773,31 @@ dev.oncc = (cc, v) => {
   const k = knobs.find((x) => PI[x.key] === p.id);
   if (k) { k.el.classList.add("hit"); setTimeout(() => k.el.classList.remove("hit"), 700); }
 };
-dev.onevent = (e) => { cur = e.cur; pull().catch(status); if (e.kind === 2) readUserNames(); };
+dev.onevent = (e) => { if (!inPlugin || cur < 192) cur = e.cur; pull().catch(status); if (e.kind === 2) readUserNames(); };
 
 /* ----------------------------------------------------------------------------------------------- start --- */
 build();
 buildKb();
 buildUbanks();
 async function choose(n) {
-  const max = dev.connected ? 192 : 64;
-  cur = (n + max) % max;
+  cur = n;
+  $("preset").value = cur;
+  if (inPlugin) {                                 // the plugin loads it (a host program: its list shows it too)
+    window.__JUCE__.backend.emitEvent("crafty-program", { n });
+    return;
+  }
+  if (n >= 192) { patch.set(libBytes(n - 192)); pushPatch(); return; }   // a library preset: the working patch
   $("slot").value = cur;
   if (dev.connected) { await dev.select(cur).catch(status); await pull().catch(status); } else factory(cur);
 }
+function stepPreset(d) {                          // the next one in the list (the user slots when connected)
+  const o = [...$("preset").options].filter((x) => !x.disabled);
+  const i = o.findIndex((x) => +x.value === cur);
+  choose(+o[(i + d + o.length) % o.length].value);
+}
 $("preset").onchange = () => choose(+$("preset").value);
-$("prev").onclick = () => choose(cur - 1);
-$("next").onclick = () => choose(cur + 1);
+$("prev").onclick = () => stepPreset(-1);
+$("next").onclick = () => stepPreset(1);
 $("theme").onchange = () => setTheme(+$("theme").value);
 $("init").onclick = () => {
   const b = new Uint8Array(128);
@@ -844,16 +865,35 @@ try { const s = localStorage.getItem("crafty-theme"); if (s !== null) th = +s; }
 $("theme").value = th;
 setTheme(th);
 addEventListener("resize", () => drawAll());
-/* the plugin's window: 0.7's layout, drawn at one width and zoomed to the window's width, so dragging the corner makes
-   the whole GUI bigger or smaller (Serum-style) instead of moving the panels; the page scrolls down as in 0.7 */
-const DESIGN_W = 1240;
+/* the plugin's window (0.28): the panels six across (style.css body.plugin), drawn at one size and zoomed so the whole
+   synth fits the window; the window keeps the synth's shape, so dragging the corner scales it all (Serum-style) */
+const DESIGN_W = 2480;
+let designH = 1300, aspectSent = 0;
+function measure() {                              // the synth's height at zoom 1
+  const z = document.documentElement.style.zoom;
+  document.documentElement.style.zoom = "1";
+  designH = Math.max(400, Math.ceil(document.body.scrollHeight));
+  document.documentElement.style.zoom = z;
+}
 function applyScale() {
   if (!inPlugin) return;
   document.body.style.width = `${DESIGN_W}px`;
-  document.documentElement.style.zoom = String(Math.max(0.3, Math.min(4, innerWidth / DESIGN_W)));
+  const s = Math.max(0.2, Math.min(4, innerWidth / DESIGN_W, innerHeight / designH));
+  document.documentElement.style.zoom = String(s);
+  document.body.style.marginLeft = `${Math.max(0, (innerWidth / s - DESIGN_W) / 2)}px`;   // centred if wider
+  const r = document.querySelector(".resizer");
+  if (r) r.style.width = r.style.height = `${Math.round(22 / s)}px`;                      // the same size on screen
+}
+function wantSize(w) { return { w: Math.round(w), h: Math.round(w * designH / DESIGN_W) }; }
+function sendAspect() {                           // the host's own window edges keep the shape too
+  if (Math.abs(aspectSent - designH) < 2) return;
+  aspectSent = designH;
+  window.__JUCE__.backend.emitEvent("crafty-aspect", { w: DESIGN_W, h: designH });
+  const want = wantSize(innerWidth);              // a window from before 0.28 (or a new shape): fit it
+  if (Math.abs(want.h - innerHeight) > 3) window.__JUCE__.backend.emitEvent("crafty-resize", want);
 }
 /* the resize handle in the bottom-right corner (Serum-style): the plugin's window can't be dragged by an edge of its
-   own (the page covers it), so dragging this asks the plugin for a new size; the zoom follows the width */
+   own (the page covers it), so dragging this asks the plugin for a new size, the synth's shape kept */
 function resizeHandle() {
   const h = el("div", { class: "resizer", title: "Drag to resize" });
   let sx = 0, sy = 0, sw = 0, shh = 0, want = null, busy = false;
@@ -868,23 +908,38 @@ function resizeHandle() {
   };
   h.onpointermove = (e) => {
     if (!h.hasPointerCapture(e.pointerId)) return;
-    want = { w: Math.round(sw + e.screenX - sx), h: Math.round(shh + e.screenY - sy) };
+    const dx = e.screenX - sx, dy = e.screenY - sy;
+    // whichever way the corner moves further, by the synth's shape
+    want = wantSize(Math.max(sw + dx, (shh + dy) * DESIGN_W / designH));
     if (!busy) { busy = true; requestAnimationFrame(send); }
   };
   h.onpointerup = (e) => { h.releasePointerCapture(e.pointerId); want = null; };
   document.body.append(h);
 }
 if (inPlugin) {
+  document.documentElement.classList.add("plugin");
+  document.body.classList.add("plugin");
+  const row = el("div", { class: "bottomrow" });
+  $("seqpanel").before(row);
+  row.append($("seqpanel"), $("kb").closest("section"));
+  $("ubanksec").hidden = true;                    // (before measuring: the plugin's wavetables come from its folder)
+  const fit = () => { measure(); applyScale(); sendAspect(); drawAll(); };
   addEventListener("resize", applyScale);
-  applyScale();
   resizeHandle();
+  document.body.style.width = `${DESIGN_W}px`;
+  fit();
+  if (document.fonts) document.fonts.ready.then(fit);
+  setTimeout(fit, 400);
 }
 if (inPlugin) {
-  document.body.classList.add("plugin");
   $("ubanksec").hidden = true;                    // the plugin's wavetables come from its folder (TABLE FILE)
   $("ruserbox").hidden = true;
   $("save").textContent = "SAVE";
   $("pull").textContent = "RELOAD";
+  window.__JUCE__.backend.addEventListener("crafty-program", (v) => {   // 0.28: the host changed it
+    cur = v.n;
+    $("preset").value = cur;
+  });
   connect();
 } else factory(0);
 fetch("crafty.wasm").then((r) => r.arrayBuffer()).then((b) => WebAssembly.instantiate(b, {})).then(({ instance }) => {

@@ -21,18 +21,22 @@ com.apple.quarantine ...`: the plugin isn't notarised), and rescan in your DAW. 
 Plug-Ins → Twisted Genetics → Crafty Synth.
 
 **The window is the web editor**, in the same SERUM look and layout: both oscillators with their wavetables, the
-filter, envelopes, LFOs, the matrix, every effect, the arp-seq pattern, the wavetables and the keyboard (scroll down for
-the lower panels). It is always connected: the preset list,
+filter, envelopes, LFOs, the matrix, every effect, the arp-seq pattern and the keyboard, all at once (0.28: the panels
+six across in two rows, the pattern and keys below). It is always connected: the preset list,
 **NAME**, **SAVE** (to a user slot), **RELOAD** and **EMPTY SLOT** work on the plugin the way they work on an FM-1.
 
 - **Naming a preset:** type in **NAME** (12 characters, as the FM-1 shows them: capitals, digits, space, a little
   punctuation), pick a user slot, **SAVE** (or Enter in the name).
-- **Size:** drag the handle in the bottom-right corner (the three lines): the window and the whole GUI grow or shrink
-  together (Serum 2-style; the zoom follows the width), without the panels moving. The project keeps the size.
+- **Size:** it opens at 1200 x 600 with the whole synth in view. Drag the handle in the bottom-right corner (the three
+  lines), or the window's edge where the DAW allows it: the window keeps the synth's shape and the whole GUI grows or
+  shrinks with it (Serum 2-style), nothing scrolls. The project keeps the size.
 
 - **Every patch value is a host parameter** (79, named as on the FM-1's pages: "FILT EG ATTACK", "REVERB SIZE"...),
   showing its value the FM-1's way ("2.1KHZ", "1/8D", "LADDER"). Automate them, map them to a controller.
-- **Presets** are the host's programs: 64 factory, then the 128 user slots (U1-1 … U16-8).
+- **Presets** are the host's programs: 64 factory, the 128 user slots (U1-1 … U16-8), then (0.28) the library's 2000,
+  L0001 … L2000: the MPC versions' 500 (bass, stabs and keys, pads and atmos, leads and FX), then the 1500 made in MPC
+  SXL, by kind (808, ACID, ARP … ZAP). The window's preset list groups them by kind; the arrows step through them all.
+  To keep a change, SAVE it to a user slot. The project remembers a library preset too.
 - **User presets and wavetables** live in one file, shared by every instance and every DAW:
   `~/Library/Application Support/Twisted Genetics/Crafty Synth/Crafty Synth.user`. It is the FM-1's user area byte
   for byte.

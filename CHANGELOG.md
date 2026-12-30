@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.28 beta (2026-12-30)
+
+The AU / VST3 / standalone, and the web editor (the FM-1, the MPC versions and the engine are unchanged):
+- **The plugin window shows the whole synth, and scales.** It opened at 1240 x 860 with only the top third in view and
+  the rest to scroll to. Now the panels sit six across in two rows, the pattern and keyboard side by side below, and
+  the whole thing is zoomed to the window. It opens at 1200 x 600; drag the corner (or the window's edge, where the DAW
+  allows it) and the window keeps the synth's shape as everything grows or shrinks together. Projects open at their
+  saved width, reshaped to fit.
+- **2000 more presets in the plugin**: L0001 - L2000 after the 64 factory and 128 user presets, as host programs and in
+  the window's preset list, grouped by kind. The first 500 are the MPC versions' library (0.27); the next 1500 are
+  the ones made in MPC SXL (`presets/library2.bin`, imported by `presets/import_sxl.py`). A project keeps the one
+  you're playing. The web editor lists them too: one plays in the preview, and goes to the FM-1's working patch when
+  connected (SAVE it there to keep it).
+
 ## 0.27 beta (2026-12-30)
 
 New: 500 more presets, built into the MPC versions (MPC Sample, and MPC One / Live etc.; the FM-1, AU / VST3 and the engine

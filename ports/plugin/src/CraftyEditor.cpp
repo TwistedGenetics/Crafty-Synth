@@ -55,6 +55,24 @@ CraftyEditor::CraftyEditor(CraftyProcessor &p)
                           setSize(w, h);
                   }
               })
+              .withEventListener("crafty-aspect", [this](const juce::var &v) {   // 0.28: the synth's shape (w / h)
+                  if (auto *o = v.getDynamicObject()) {
+                      const double w = o->getProperty("w"), h = o->getProperty("h");
+                      if (w > 0.0 && h > 0.0) {
+                          proc.layoutAspect = w / h;
+                          getConstrainer()->setFixedAspectRatio(w / h);   // the host's edges keep it too
+                      }
+                  }
+              })
+              .withEventListener("crafty-program", [this](const juce::var &v) {  // 0.28: a preset from the page
+                  if (auto *o = v.getDynamicObject()) {
+                      const int n = o->getProperty("n");
+                      if (n < 0)
+                          proc.tellProgram();     // (the page asks which)
+                      else
+                          proc.setCurrentProgram(n);
+                  }
+              })
               .withEventListener("crafty-tables", [this](const juce::var &v) { proc.tablesFromEditor(v); })
               .withEventListener("crafty-midi", [this](const juce::var &v) {
                   std::vector<uint8_t> f;
@@ -72,10 +90,17 @@ CraftyEditor::CraftyEditor(CraftyProcessor &p)
         web.emitEventIfBrowserIsVisible("crafty-midi", juce::var(a));
     };
     proc.toEditorTables = [this](const juce::var &v) { web.emitEventIfBrowserIsVisible("crafty-tables", v); };
+    proc.toEditorProgram = [this](int n) {
+        auto *o = new juce::DynamicObject();
+        o->setProperty("n", n);
+        web.emitEventIfBrowserIsVisible("crafty-program", juce::var(o));
+    };
     // resizable by the host's window edges, and by the page's own corner handle ("crafty-resize"): JUCE's corner
     // component would sit under the web view, where it can't be reached
     setResizable(true, false);
-    setResizeLimits(600, 400, 4000, 3000);
+    setResizeLimits(600, 240, 4000, 3000);
+    if (proc.layoutAspect > 1.0)                    // the shape the page last reported (it tells it again on load)
+        getConstrainer()->setFixedAspectRatio(proc.layoutAspect);
     setSize(proc.editorW, proc.editorH);
     web.goToURL(juce::WebBrowserComponent::getResourceProviderRoot());
 }
@@ -84,6 +109,7 @@ CraftyEditor::~CraftyEditor()
 {
     proc.toEditor = nullptr;
     proc.toEditorTables = nullptr;
+    proc.toEditorProgram = nullptr;
 }
 
 void CraftyEditor::resized()

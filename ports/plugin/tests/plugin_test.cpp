@@ -186,6 +186,32 @@ int main()
                   "state didn't restore CUTOFF");
             CHECK(q.tableFile(0) == "Basses/Square.wav" && q.tableFile(1).isEmpty(), "state didn't restore the wavetable file");
         }
+        // 0.28: the library, 2000 programs after the 192: one loads, names, and comes back with the project
+        CHECK(p.getNumPrograms() == 192 + 2000, "%d programs", p.getNumPrograms());
+        CHECK(p.getProgramName(192) == "L0001 VOID REESE", "program 192: '%s'", p.getProgramName(192).toRawUTF8());
+        CHECK(p.getProgramName(192 + 1999).startsWith("L2000 "), "the last: '%s'", p.getProgramName(192 + 1999).toRawUTF8());
+        {
+            int told = -1;
+            p.toEditorProgram = [&told](int n) { told = n; };
+            p.setCurrentProgram(192 + 700);
+            pump();
+            CHECK(p.getCurrentProgram() == 192 + 700 && told == 192 + 700, "library 700: current %d, told %d",
+                  p.getCurrentProgram(), told);
+            p.toEditorProgram = nullptr;
+            float pk;
+            int zc;
+            double secs;
+            play(p, 44100.0, 48, pk, zc, secs);
+            CHECK(pk > 0.01f, "library 700 is silent");
+            juce::MemoryBlock st;
+            p.getStateInformation(st);
+            CraftyProcessor q;
+            q.setStateInformation(st.getData(), (int)st.getSize());
+            pump();
+            CHECK(q.getCurrentProgram() == 192 + 700, "the project's library preset came back as %d", q.getCurrentProgram());
+            p.setCurrentProgram(5);
+            CHECK(p.getCurrentProgram() == 5, "back to 5: %d", p.getCurrentProgram());
+        }
     }
     {   // 0.23: a note lands where the host put it, wherever it falls in a block (the engine renders only up to it).
         // 0.24: at 44.1 kHz the converter is a plain delay, so the first sound shows where the note landed (within the
